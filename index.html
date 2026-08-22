@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cold Chain Monitor — Truck 01</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<style>
+  :root{
+    --bg: #0b1220;
+    --panel: #121a2b;
+    --panel-2: #182238;
+    --line: #22314d;
+    --ink: #cbd5e1;
+    --ink-dim: #7c8aa5;
+    --cyan: #22d3ee;
+    --amber: #fbbf24;
+    --red: #ef4444;
+    --green: #34d399;
+  }
+  *{ box-sizing: border-box; }
+  body{
+    margin:0;
+    background: radial-gradient(1200px 600px at 50% -10%, #0f1930 0%, var(--bg) 55%);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+  .display{ font-family:'Space Grotesk', sans-serif; }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 22px 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  header .title{ display:flex; align-items:baseline; gap:10px; }
+  header h1{ font-family:'Space Grotesk',sans-serif; font-size:1.25rem; font-weight:700; margin:0; letter-spacing:0.3px; }
+  header .truck-id{ font-family:'JetBrains Mono',monospace; color:var(--cyan); font-size:0.85rem; }
+  .conn{ display:flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:0.8rem; color:var(--ink-dim); }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--red); box-shadow:0 0 8px var(--red); }
+  .dot.live{ background:var(--green); box-shadow:0 0 8px var(--green); animation: pulse 1.6s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+  .staleness{
+    font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--ink-dim);
+    padding: 8px 28px; border-bottom: 1px solid var(--line);
+  }
+  .staleness.warn{ color: var(--amber); }
+  .staleness.bad{ color: var(--red); }
+
+  .corridor{
+    position:relative;
+    margin: 0 28px;
+    padding: 18px 0 26px;
+    border-bottom: 1px solid var(--line);
+  }
+  .corridor-label{ font-family:'JetBrains Mono',monospace; font-size:0.7rem; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:10px; }
+  .road{
+    height: 2px;
+    background: repeating-linear-gradient(to right, var(--line) 0 14px, transparent 14px 24px);
+    position:relative;
+  }
+  .road::before, .road::after{
+    content:''; position:absolute; top:-5px; width:12px; height:12px; border-radius:50%;
+  }
+  .road::before{ left:0; background:var(--cyan); box-shadow:0 0 10px var(--cyan); }
+  .road::after{ right:0; background: var(--panel-2); border:2px solid var(--line); }
+  #truckMarker{
+    position:absolute; top:-6px; width:14px; height:14px; border-radius:50%;
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+    transition: left 0.6s ease;
+  }
+
+  main{ padding: 26px 28px 60px; max-width: 1200px; margin:0 auto; }
+
+  .grid{
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap:16px;
+    margin-bottom: 22px;
+  }
+  .card{
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .card .label{ font-size:0.72rem; text-transform:uppercase; letter-spacing:0.8px; color:var(--ink-dim); margin-bottom:8px; }
+  .card .value{ font-family:'JetBrains Mono',monospace; font-size:2rem; font-weight:700; color:#f1f5f9; }
+  .card .unit{ font-size:1rem; color:var(--ink-dim); margin-left:4px; }
+  .card .asof{ font-family:'JetBrains Mono',monospace; font-size:0.68rem; color:var(--ink-dim); margin-top:6px; }
+  .card.alert{ border-color: var(--red); }
+  .card.ok{ border-color: rgba(52,211,153,0.35); }
+
+  .panel-row{ display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; }
+  @media (max-width: 800px){ .panel-row{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .panel h2{ font-family:'Space Grotesk',sans-serif; font-size:0.95rem; margin: 0 0 12px; color:#e2e8f0; }
+  #map{ height: 280px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
+  canvas{ max-height: 250px; }
+
+  footer{ text-align:center; color:var(--ink-dim); font-family:'JetBrains Mono',monospace; font-size:0.72rem; padding: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">
+    <h1 class="display">Cold Chain Monitor</h1>
+    <span class="truck-id">TRUCK-01</span>
+  </div>
+  <div class="conn">
+    <span class="dot" id="connDot"></span>
+    <span id="connText">loading history…</span>
+  </div>
+</header>
+
+<div class="staleness mono" id="stalenessBar">Last reading: --</div>
+
+<div class="corridor">
+  <div class="corridor-label">Live position along route (relative)</div>
+  <div class="road">
+    <div id="truckMarker" style="left:0%;"></div>
+  </div>
+</div>
+
+<main>
+  <div class="grid">
+    <div class="card" id="shtTempCard">
+      <div class="label">SHT20 · Temperature</div>
+      <div class="value"><span id="shtTemp">--</span><span class="unit">°C</span></div>
+      <div class="asof" id="shtTempAsOf"></div>
+    </div>
+    <div class="card" id="humCard">
+      <div class="label">SHT20 · Humidity</div>
+      <div class="value"><span id="humidity">--</span><span class="unit">%</span></div>
+      <div class="asof" id="humAsOf"></div>
+    </div>
+  </div>
+
+  <div class="panel-row">
+    <div class="panel">
+      <h2>Temperature History <span class="mono" style="font-weight:400;color:var(--ink-dim);font-size:0.7rem;">(from stored log)</span></h2>
+      <canvas id="tempChart"></canvas>
+    </div>
+    <div class="panel">
+      <h2>GPS Position</h2>
+      <div id="map"></div>
+      <div class="mono" style="margin-top:10px; font-size:0.78rem; color:var(--ink-dim);">
+        <div>Lat: <span id="lat">--</span> &nbsp; Lng: <span id="lng">--</span></div>
+        <div>Speed: <span id="speed">--</span> km/h &nbsp; Sats: <span id="sats">--</span></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>Firebase Realtime Database · /trucks/truck01</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+// ---------------- USER CONFIG ----------------------------------
+const DATABASE_URL = "https://logistic-truck-66111-default-rtdb.asia-southeast1.firebasedatabase.app";
+const DATABASE_SECRET = "GXdtDbt4S9uFvR2yiYl034b5MGNHRZhMPjXKJvaI";
+const TRUCK_ID = "truck01";
+const HISTORY_POINTS = 30;
+// -----------------------------------------------------------------
+
+const connDot = document.getElementById('connDot');
+const connText = document.getElementById('connText');
+const stalenessBar = document.getElementById('stalenessBar');
+
+const shtCard = document.getElementById('shtTempCard');
+
+const tempChart = new Chart(document.getElementById('tempChart').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { label: 'SHT20 temp (°C)', data: [], borderColor: '#fbbf24', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 }
+    ]
+  },
+  options: {
+    responsive: true,
+    animation: false,
+    scales: {
+      x: { ticks: { color: '#7c8aa5', maxTicksLimit: 6 }, grid: { color: '#22314d' } },
+      y: { ticks: { color: '#7c8aa5' }, grid: { color: '#22314d' } }
+    },
+    plugins: { legend: { labels: { color: '#cbd5e1', font: { family: 'JetBrains Mono', size: 10 } } } }
+  }
+});
+
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleTimeString();
+}
+
+function applyReading(d) {
+  document.getElementById('shtTemp').textContent = d.sht20_temp_c ?? '--';
+  document.getElementById('humidity').textContent = d.sht20_humidity_pct ?? '--';
+
+  const asOf = d.timestamp ? fmtTime(d.timestamp) : '';
+  document.getElementById('shtTempAsOf').textContent = asOf ? `as of ${asOf}` : '';
+  document.getElementById('humAsOf').textContent = asOf ? `as of ${asOf}` : '';
+
+  shtCard.classList.toggle('alert', (d.sht20_temp_c ?? 0) > 8);
+  shtCard.classList.toggle('ok', (d.sht20_temp_c ?? 0) <= 8);
+
+  if (d.gps) {
+    document.getElementById('lat').textContent = d.gps.lat?.toFixed(5) ?? '--';
+    document.getElementById('lng').textContent = d.gps.lng?.toFixed(5) ?? '--';
+    document.getElementById('speed').textContent = d.gps.speed_kmph?.toFixed(1) ?? '--';
+    document.getElementById('sats').textContent = d.gps.satellites ?? '--';
+    updateMapMarker(d.gps);
+  }
+
+  if (d.timestamp) updateStaleness(d.timestamp);
+}
+
+// ---- Map ----
+const map = L.map('map', { zoomControl: false }).setView([14.5995, 120.9842], 6); // default: Manila
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+const truckIcon = L.divIcon({
+  html: '<div style="width:14px;height:14px;border-radius:50%;background:#22d3ee;box-shadow:0 0 8px #22d3ee;"></div>',
+  className: '',
+  iconSize: [14,14]
+});
+let marker = null;
+let routeStartLat = null;
+
+function updateMapMarker(gps) {
+  if (!gps.fix || !gps.lat || !gps.lng) return;
+  const latlng = [gps.lat, gps.lng];
+  if (!marker) {
+    marker = L.marker(latlng, { icon: truckIcon }).addTo(map);
+    map.setView(latlng, 13);
+    routeStartLat = gps.lat;
+  } else {
+    marker.setLatLng(latlng);
+    map.panTo(latlng);
+  }
+  if (routeStartLat !== null) {
+    const dLat = Math.abs(gps.lat - routeStartLat);
+    const pct = Math.min(95, dLat * 5000); // rough visual only, not a real route %
+    document.getElementById('truckMarker').style.left = pct + '%';
+  }
+}
+
+// ---- Staleness indicator: tells you how old the last known reading is ----
+let staleTimer = null;
+function updateStaleness(lastTs) {
+  clearInterval(staleTimer);
+  const tick = () => {
+    const ageSec = Math.floor(Date.now() / 1000 - lastTs);
+    stalenessBar.textContent = `Last reading: ${fmtTime(lastTs)} (${ageSec}s ago)`;
+    stalenessBar.classList.toggle('warn', ageSec > 30 && ageSec <= 120);
+    stalenessBar.classList.toggle('bad', ageSec > 120);
+  };
+  tick();
+  staleTimer = setInterval(tick, 1000);
+}
+
+// ---- 1. Load stored history first, so the chart is never empty on open ----
+async function loadHistory() {
+  const url = `${DATABASE_URL}/trucks/${TRUCK_ID}/history.json?auth=${DATABASE_SECRET}&orderBy="$key"&limitToLast=${HISTORY_POINTS}`;
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!data) return;
+
+  const entries = Object.values(data).sort((a, b) => a.timestamp - b.timestamp);
+  tempChart.data.labels = entries.map(e => fmtTime(e.timestamp));
+  tempChart.data.datasets[0].data = entries.map(e => e.sht20_temp_c);
+  tempChart.update();
+
+  const latest = entries[entries.length - 1];
+  if (latest) applyReading(latest);
+}
+
+// ---- 2. Then stream live updates on top ----
+function streamLive() {
+  const url = `${DATABASE_URL}/trucks/${TRUCK_ID}.json?auth=${DATABASE_SECRET}`;
+  const es = new EventSource(url);
+
+  es.addEventListener('put', (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.path === '/current' && msg.data) {
+      applyReading(msg.data);
+    } else if (msg.path.startsWith('/history/') && msg.data) {
+      const t = fmtTime(msg.data.timestamp);
+      tempChart.data.labels.push(t);
+      tempChart.data.datasets[0].data.push(msg.data.sht20_temp_c);
+      if (tempChart.data.labels.length > HISTORY_POINTS) {
+        tempChart.data.labels.shift();
+        tempChart.data.datasets[0].data.shift();
+      }
+      tempChart.update();
+    }
+  });
+
+  es.onopen = () => {
+    connDot.classList.add('live');
+    connText.textContent = 'live';
+  };
+  es.onerror = () => {
+    connDot.classList.remove('live');
+    connText.textContent = 'reconnecting…';
+  };
+}
+
+loadHistory().then(streamLive);
+</script>
+
+</body>
+</html>
