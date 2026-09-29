@@ -3,326 +3,426 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BNHS COLD TRUCK — Truck 01</title>
-
+<title>Cold Chain Monitor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-
 <style>
   :root{
-    --bg: #0b1220;
-    --panel: #121a2b;
-    --panel-2: #182238;
-    --line: #22314d;
-    --ink: #cbd5e1;
-    --ink-dim: #7c8aa5;
-    --cyan: #22d3ee;
-    --amber: #fbbf24;
-    --red: #ef4444;
-    --green: #34d399;
+    --bg:#0b1220; --panel:#121a2b; --panel-2:#182238; --line:#22314d;
+    --ink:#cbd5e1; --ink-dim:#7c8aa5;
+    --cyan:#22d3ee; --amber:#fbbf24; --red:#ef4444; --green:#34d399;
   }
-  *{ box-sizing: border-box; }
+  *{ box-sizing:border-box; }
   body{
-    margin:0;
-    background: radial-gradient(1200px 600px at 50% -10%, #0f1930 0%, var(--bg) 55%);
-    color: var(--ink);
-    font-family: 'Inter', sans-serif;
-    min-height: 100vh;
+    margin:0; color:var(--ink); font-family:'Inter',sans-serif; min-height:100vh;
+    background:radial-gradient(1200px 600px at 50% -10%, #0f1930 0%, var(--bg) 55%);
   }
-  .mono{ font-family:'JetBrains Mono', monospace; }
-  .display{ font-family:'Space Grotesk', sans-serif; }
-
-  header{
-    display:flex; align-items:center; justify-content:space-between;
-    padding: 22px 28px;
-    border-bottom: 1px solid var(--line);
-  }
-  header .title{ display:flex; align-items:baseline; gap:10px; }
-  header h1{ font-family:'Space Grotesk',sans-serif; font-size:1.25rem; font-weight:700; margin:0; letter-spacing:0.3px; }
-  header .truck-id{ font-family:'JetBrains Mono',monospace; color:var(--cyan); font-size:0.85rem; }
-  .conn{ display:flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:0.8rem; color:var(--ink-dim); }
+  .mono{ font-family:'JetBrains Mono',monospace; }
+  header{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+          padding:22px 28px; border-bottom:1px solid var(--line); }
+  header h1{ font-family:'Space Grotesk',sans-serif; font-size:1.25rem; font-weight:700; margin:0; }
+  .title{ display:flex; align-items:baseline; gap:10px; }
+  .truck-id{ font-family:'JetBrains Mono',monospace; color:var(--cyan); font-size:.85rem; }
+  .conn{ display:flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace;
+         font-size:.8rem; color:var(--ink-dim); }
   .dot{ width:8px; height:8px; border-radius:50%; background:var(--red); box-shadow:0 0 8px var(--red); }
-  .dot.live{ background:var(--green); box-shadow:0 0 8px var(--green); animation: pulse 1.6s infinite; }
-  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+  .dot.live{ background:var(--green); box-shadow:0 0 8px var(--green); animation:pulse 1.6s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
 
-  .staleness{
-    font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--ink-dim);
-    padding: 8px 28px; border-bottom: 1px solid var(--line);
-  }
-  .staleness.warn{ color: var(--amber); }
-  .staleness.bad{ color: var(--red); }
+  .staleness{ font-family:'JetBrains Mono',monospace; font-size:.72rem; color:var(--ink-dim);
+              padding:8px 28px; border-bottom:1px solid var(--line); }
+  .staleness.warn{ color:var(--amber); } .staleness.bad{ color:var(--red); }
 
-  .corridor{
-    position:relative;
-    margin: 0 28px;
-    padding: 18px 0 26px;
-    border-bottom: 1px solid var(--line);
-  }
-  .corridor-label{ font-family:'JetBrains Mono',monospace; font-size:0.7rem; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:10px; }
-  .road{
-    height: 2px;
-    background: repeating-linear-gradient(to right, var(--line) 0 14px, transparent 14px 24px);
-    position:relative;
-  }
-  .road::before, .road::after{
-    content:''; position:absolute; top:-5px; width:12px; height:12px; border-radius:50%;
-  }
-  .road::before{ left:0; background:var(--cyan); box-shadow:0 0 10px var(--cyan); }
-  .road::after{ right:0; background: var(--panel-2); border:2px solid var(--line); }
-  #truckMarker{
-    position:absolute; top:-6px; width:14px; height:14px; border-radius:50%;
-    background: var(--cyan);
-    box-shadow: 0 0 10px var(--cyan);
-    transition: left 0.6s ease;
-  }
+  .banner{ display:none; margin:14px 28px 0; padding:10px 14px; border-radius:10px;
+           font-family:'JetBrains Mono',monospace; font-size:.78rem;
+           background:rgba(239,68,68,.12); border:1px solid var(--red); color:#fecaca; }
+  .banner.show{ display:block; }
 
-  main{ padding: 26px 28px 60px; max-width: 1200px; margin:0 auto; }
-
-  .grid{
-    display:grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap:16px;
-    margin-bottom: 22px;
-  }
-  .card{
-    background: linear-gradient(180deg, var(--panel-2), var(--panel));
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 18px 20px;
-  }
-  .card .label{ font-size:0.72rem; text-transform:uppercase; letter-spacing:0.8px; color:var(--ink-dim); margin-bottom:8px; }
+  main{ padding:26px 28px 60px; max-width:1200px; margin:0 auto; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; margin-bottom:22px; }
+  .card{ background:linear-gradient(180deg,var(--panel-2),var(--panel)); border:1px solid var(--line);
+         border-radius:14px; padding:18px 20px; }
+  .card .label{ font-size:.72rem; text-transform:uppercase; letter-spacing:.8px; color:var(--ink-dim); margin-bottom:8px; }
   .card .value{ font-family:'JetBrains Mono',monospace; font-size:2rem; font-weight:700; color:#f1f5f9; }
   .card .unit{ font-size:1rem; color:var(--ink-dim); margin-left:4px; }
-  .card .asof{ font-family:'JetBrains Mono',monospace; font-size:0.68rem; color:var(--ink-dim); margin-top:6px; }
-  .card.alert{ border-color: var(--red); }
-  .card.ok{ border-color: rgba(52,211,153,0.35); }
+  .card .asof{ font-family:'JetBrains Mono',monospace; font-size:.68rem; color:var(--ink-dim); margin-top:6px; }
+  .card.alert{ border-color:var(--red); } .card.ok{ border-color:rgba(52,211,153,.35); }
+  .card.unknown{ border-color:var(--line); }
 
-  .panel-row{ display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; }
-  @media (max-width: 800px){ .panel-row{ grid-template-columns: 1fr; } }
+  .panel-row{ display:grid; grid-template-columns:1.3fr 1fr; gap:16px; }
+  @media (max-width:800px){ .panel-row{ grid-template-columns:1fr; } }
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .panel h2{ font-family:'Space Grotesk',sans-serif; font-size:.95rem; margin:0 0 12px; color:#e2e8f0; }
+  #map{ height:280px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
+  canvas{ max-height:250px; }
 
-  .panel{
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 18px 20px;
-  }
-  .panel h2{ font-family:'Space Grotesk',sans-serif; font-size:0.95rem; margin: 0 0 12px; color:#e2e8f0; }
-  #map{ height: 280px; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
-  canvas{ max-height: 250px; }
-
-  footer{ text-align:center; color:var(--ink-dim); font-family:'JetBrains Mono',monospace; font-size:0.72rem; padding: 20px; }
+  .health{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px 18px;
+           font-family:'JetBrains Mono',monospace; font-size:.75rem; color:var(--ink-dim); margin-top:22px; }
+  .health b{ color:#e2e8f0; font-weight:500; }
+  footer{ text-align:center; color:var(--ink-dim); font-family:'JetBrains Mono',monospace;
+          font-size:.72rem; padding:20px; }
 </style>
 </head>
 <body>
 
 <header>
   <div class="title">
-    <h1 class="display">BNHS COLD TRUCK</h1>
-    <span class="truck-id">TRUCK-01</span>
+    <h1>Cold Chain Monitor</h1>
+    <span class="truck-id" id="truckLabel">—</span>
   </div>
-  <div class="conn">
-    <span class="dot" id="connDot"></span>
-    <span id="connText">loading history…</span>
-  </div>
+  <div class="conn"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></div>
 </header>
 
-<div class="staleness mono" id="stalenessBar">Last reading: --</div>
-
-<div class="corridor">
-  <div class="corridor-label">Live position along route (relative)</div>
-  <div class="road">
-    <div id="truckMarker" style="left:0%;"></div>
-  </div>
-</div>
+<div class="staleness mono" id="stalenessBar">Last reading: —</div>
+<div class="banner" id="banner"></div>
 
 <main>
   <div class="grid">
-    <div class="card" id="shtTempCard">
+    <div class="card unknown" id="tempCard">
       <div class="label">SHT20 · Temperature</div>
-      <div class="value"><span id="shtTemp">--</span><span class="unit">°C</span></div>
-      <div class="asof" id="shtTempAsOf"></div>
+      <div class="value"><span id="temp">--</span><span class="unit">°C</span></div>
+      <div class="asof" id="tempAsOf"></div>
     </div>
-    <div class="card" id="humCard">
+    <div class="card unknown" id="humCard">
       <div class="label">SHT20 · Humidity</div>
-      <div class="value"><span id="humidity">--</span><span class="unit">%</span></div>
+      <div class="value"><span id="hum">--</span><span class="unit">%</span></div>
       <div class="asof" id="humAsOf"></div>
+    </div>
+    <div class="card unknown">
+      <div class="label">Ground speed</div>
+      <div class="value"><span id="speed">--</span><span class="unit">km/h</span></div>
+      <div class="asof" id="gpsAsOf"></div>
+    </div>
+    <div class="card unknown" id="shelfCard">
+      <div class="label">Shelf life used <span style="text-transform:none;letter-spacing:0">(model estimate)</span></div>
+      <div class="value"><span id="shelfPct">--</span><span class="unit">%</span></div>
+      <div class="asof" id="shelfLeft"></div>
     </div>
   </div>
 
   <div class="panel-row">
     <div class="panel">
-      <h2>Temperature History <span class="mono" style="font-weight:400;color:var(--ink-dim);font-size:0.7rem;">(from stored log)</span></h2>
+      <h2>Temperature history
+        <span class="mono" style="font-weight:400;color:var(--ink-dim);font-size:.7rem;">
+          (orange = live · red dots = recovered from SD after a dead zone)
+        </span>
+      </h2>
       <canvas id="tempChart"></canvas>
     </div>
     <div class="panel">
-      <h2>GPS Position</h2>
+      <h2>GPS position</h2>
       <div id="map"></div>
-      <div class="mono" style="margin-top:10px; font-size:0.78rem; color:var(--ink-dim);">
+      <div class="mono" style="margin-top:10px;font-size:.78rem;color:var(--ink-dim);">
         <div>Lat: <span id="lat">--</span> &nbsp; Lng: <span id="lng">--</span></div>
-        <div>Speed: <span id="speed">--</span> km/h &nbsp; Sats: <span id="sats">--</span></div>
+        <div>Satellites: <span id="sats">--</span> &nbsp; HDOP: <span id="hdop">--</span></div>
       </div>
     </div>
   </div>
+
+  <div class="health">
+    <div>Firmware: <b id="mFw">--</b></div>
+    <div>Clock source: <b id="mTime">--</b></div>
+    <div>WiFi: <b id="mSsid">--</b> (<span id="mRssi">--</span> dBm)</div>
+    <div>SD card: <b id="mSd">--</b></div>
+    <div>Sensor: <b id="mSensor">--</b></div>
+    <div>Unsent backlog: <b id="mBacklog">--</b></div>
+    <div>Device uptime: <b id="mUptime">--</b></div>
+    <div>Readings sent: <b id="mCount">--</b></div>
+    <div>Link: <b id="mLink">--</b></div>
+    <div>Record numbers: <b id="mSeq">--</b></div>
+    <div>Missing in sequence: <b id="mSeqGaps">--</b></div>
+    <div>Shelf-life model: <b id="mShelfModel">--</b></div>
+    <div>Real-time clock: <b id="mRtc">--</b></div>
+    <div>Evidence log on card: <b id="mLog">--</b></div>
+    <div>Device clock now: <b id="mLocal">--</b></div>
+  </div>
+  <div class="mono" style="margin-top:14px;font-size:.72rem;color:var(--ink-dim);line-height:1.5">
+    Every record carries a tamper-evident fingerprint. This page only checks that the
+    record numbers run unbroken &mdash; the full cryptographic check is run offline with
+    <code>verify_dalaya.py</code> and the device's chain key, which is deliberately never
+    published here. Shelf life is a Q10 model prediction from the recorded temperatures,
+    not a measurement of the cargo.
+  </div>
 </main>
 
-<footer>Firebase Realtime Database · /trucks/truck01</footer>
+<footer id="foot">Firebase Realtime Database</footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
-// ---------------- USER CONFIG ----------------------------------
-const DATABASE_URL = "https://logistic-truck-66111-default-rtdb.asia-southeast1.firebasedatabase.app";
-const DATABASE_SECRET = "GXdtDbt4S9uFvR2yiYl034b5MGNHRZhMPjXKJvaI";
-const TRUCK_ID = "truck01";
-const HISTORY_POINTS = 30;
-// -----------------------------------------------------------------
+/* ===========================================================================
+   CONFIG
+   Nothing here needs editing to look at a different truck: just open the page
+   with  ?truck=truck02  on the end of the URL.
 
-const connDot = document.getElementById('connDot');
-const connText = document.getElementById('connText');
-const stalenessBar = document.getElementById('stalenessBar');
+   SECURITY NOTE — READ THIS BEFORE THE COMPETITION
+   The old version pasted the database secret into this file. Because this page
+   is public on GitHub Pages, anyone who pressed Ctrl+U could read that secret
+   and gain full read AND write access to the whole database. The correct fix is
+   to leave AUTH empty below and set these Firebase rules instead, which let the
+   public read the truck data but let nobody write it except the device:
 
-const shtCard = document.getElementById('shtTempCard');
+     {
+       "rules": {
+         "trucks": { ".read": true, ".write": "auth != null" }
+       }
+     }
 
-const tempChart = new Chart(document.getElementById('tempChart').getContext('2d'), {
-  type: 'line',
-  data: {
-    labels: [],
-    datasets: [
-      { label: 'SHT20 temp (°C)', data: [], borderColor: '#fbbf24', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0 }
-    ]
-  },
-  options: {
-    responsive: true,
-    animation: false,
-    scales: {
-      x: { ticks: { color: '#7c8aa5', maxTicksLimit: 6 }, grid: { color: '#22314d' } },
-      y: { ticks: { color: '#7c8aa5' }, grid: { color: '#22314d' } }
+   The ESP32 still writes fine because its database secret counts as "auth".
+=========================================================================== */
+const params = new URLSearchParams(location.search);
+const DB       = params.get('db')    || "https://logistic-truck-66111-default-rtdb.asia-southeast1.firebasedatabase.app";
+const TRUCK    = params.get('truck') || "truck01";
+const AUTH     = params.get('auth')  || "";          // leave "" once rules are set
+const HISTORY_POINTS  = 60;
+const HISTORY_REFRESH = 60000;                        // re-pull to catch backfills
+
+const AUTHQ = AUTH ? `&auth=${encodeURIComponent(AUTH)}` : '';
+const AUTHQ1 = AUTH ? `?auth=${encodeURIComponent(AUTH)}` : '';   // when it is the first param
+const base  = `${DB}/trucks/${TRUCK}`;
+
+document.getElementById('truckLabel').textContent = TRUCK.toUpperCase();
+document.getElementById('foot').textContent = `Firebase Realtime Database · /trucks/${TRUCK}`;
+
+/* ---------------------------------------------------------------------- */
+const el = (id) => document.getElementById(id);
+const connDot = el('connDot'), connText = el('connText');
+const banner  = el('banner');
+let tempMax = 8;                                     // overwritten by /meta
+let slRefH = 240;
+const seqSeen = new Set();
+let lastSrc = null;
+
+function showBanner(msg){ banner.textContent = msg; banner.classList.add('show'); }
+function hideBanner(){ banner.classList.remove('show'); }
+function fmtTime(ts){ return new Date(ts*1000).toLocaleTimeString(); }
+function fmtDur(s){
+  if (s == null) return '--';
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+function fmtBytes(b){
+  if (b == null) return '--';
+  return b < 1024 ? `${b} B` : b < 1048576 ? `${(b/1024).toFixed(1)} KB` : `${(b/1048576).toFixed(2)} MB`;
+}
+
+/* ---- Chart ------------------------------------------------------------ */
+const bufferedFlags = [];   // parallel to the chart data: was this point recovered from SD?
+
+const chart = new Chart(el('tempChart').getContext('2d'), {
+  type:'line',
+  data:{ labels:[], datasets:[{
+    label:'SHT20 temp (°C)', data:[], borderColor:'#fbbf24', backgroundColor:'transparent',
+    tension:.3, spanGaps:true,
+    pointRadius: (c) => bufferedFlags[c.dataIndex] ? 3 : 0,
+    pointBackgroundColor:'#ef4444', pointBorderColor:'#ef4444'
+  }]},
+  options:{
+    responsive:true, animation:false,
+    scales:{
+      x:{ ticks:{ color:'#7c8aa5', maxTicksLimit:6 }, grid:{ color:'#22314d' } },
+      y:{ ticks:{ color:'#7c8aa5' }, grid:{ color:'#22314d' } }
     },
-    plugins: { legend: { labels: { color: '#cbd5e1', font: { family: 'JetBrains Mono', size: 10 } } } }
+    plugins:{ legend:{ labels:{ color:'#cbd5e1', font:{ family:'JetBrains Mono', size:10 } } } }
   }
 });
 
-function fmtTime(ts) {
-  return new Date(ts * 1000).toLocaleTimeString();
-}
-
-function applyReading(d) {
-  document.getElementById('shtTemp').textContent = d.sht20_temp_c ?? '--';
-  document.getElementById('humidity').textContent = d.sht20_humidity_pct ?? '--';
-
-  const asOf = d.timestamp ? fmtTime(d.timestamp) : '';
-  document.getElementById('shtTempAsOf').textContent = asOf ? `as of ${asOf}` : '';
-  document.getElementById('humAsOf').textContent = asOf ? `as of ${asOf}` : '';
-
-  shtCard.classList.toggle('alert', (d.sht20_temp_c ?? 0) > 8);
-  shtCard.classList.toggle('ok', (d.sht20_temp_c ?? 0) <= 8);
-
-  if (d.gps) {
-    document.getElementById('lat').textContent = d.gps.lat?.toFixed(5) ?? '--';
-    document.getElementById('lng').textContent = d.gps.lng?.toFixed(5) ?? '--';
-    document.getElementById('speed').textContent = d.gps.speed_kmph?.toFixed(1) ?? '--';
-    document.getElementById('sats').textContent = d.gps.satellites ?? '--';
-    updateMapMarker(d.gps);
+const seenTs = new Set();
+function addPoint(r){
+  if (r.timestamp == null || seenTs.has(r.timestamp)) return;
+  seenTs.add(r.timestamp);
+  chart.data.labels.push(fmtTime(r.timestamp));
+  chart.data.datasets[0].data.push(r.sht20_temp_c ?? null);
+  bufferedFlags.push(!!r.buffered);
+  while (chart.data.labels.length > HISTORY_POINTS){
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+    bufferedFlags.shift();
   }
-
-  if (d.timestamp) updateStaleness(d.timestamp);
+  chart.update();
 }
 
-// ---- Map ----
-const map = L.map('map', { zoomControl: false }).setView([14.5995, 120.9842], 6); // default: Manila
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap contributors'
-}).addTo(map);
+/* ---- Map -------------------------------------------------------------- */
+const map = L.map('map', { zoomControl:false }).setView([10.3157, 123.8854], 8);  // Cebu
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { attribution:'&copy; OpenStreetMap contributors' }).addTo(map);
 const truckIcon = L.divIcon({
-  html: '<div style="width:14px;height:14px;border-radius:50%;background:#22d3ee;box-shadow:0 0 8px #22d3ee;"></div>',
-  className: '',
-  iconSize: [14,14]
+  html:'<div style="width:14px;height:14px;border-radius:50%;background:#22d3ee;box-shadow:0 0 8px #22d3ee;"></div>',
+  className:'', iconSize:[14,14]
 });
 let marker = null;
-let routeStartLat = null;
+const trail = L.polyline([], { color:'#22d3ee', weight:2, opacity:.55 }).addTo(map);
+let firstFix = true;
 
-function updateMapMarker(gps) {
-  if (!gps.fix || !gps.lat || !gps.lng) return;
-  const latlng = [gps.lat, gps.lng];
-  if (!marker) {
-    marker = L.marker(latlng, { icon: truckIcon }).addTo(map);
-    map.setView(latlng, 13);
-    routeStartLat = gps.lat;
-  } else {
-    marker.setLatLng(latlng);
-    map.panTo(latlng);
-  }
-  if (routeStartLat !== null) {
-    const dLat = Math.abs(gps.lat - routeStartLat);
-    const pct = Math.min(95, dLat * 5000); // rough visual only, not a real route %
-    document.getElementById('truckMarker').style.left = pct + '%';
-  }
+function updateMap(g){
+  if (!g || !g.fix || g.lat == null || g.lng == null) return;
+  const p = [g.lat, g.lng];
+  if (!marker){ marker = L.marker(p, { icon:truckIcon }).addTo(map); }
+  else marker.setLatLng(p);
+  trail.addLatLng(p);
+  if (firstFix){ map.setView(p, 13); firstFix = false; }
+  else map.panTo(p, { animate:true });
 }
 
-// ---- Staleness indicator: tells you how old the last known reading is ----
-let staleTimer = null;
-function updateStaleness(lastTs) {
+/* ---- Staleness -------------------------------------------------------- */
+let staleTimer = null, lastTs = null, lastLocal = null;
+function startStaleClock(){
   clearInterval(staleTimer);
-  const tick = () => {
-    const ageSec = Math.floor(Date.now() / 1000 - lastTs);
-    stalenessBar.textContent = `Last reading: ${fmtTime(lastTs)} (${ageSec}s ago)`;
-    stalenessBar.classList.toggle('warn', ageSec > 30 && ageSec <= 120);
-    stalenessBar.classList.toggle('bad', ageSec > 120);
-  };
-  tick();
-  staleTimer = setInterval(tick, 1000);
+  staleTimer = setInterval(() => {
+    if (lastTs == null) return;
+    const age = Math.floor(Date.now()/1000 - lastTs);
+    const bar = el('stalenessBar');
+    bar.textContent = `Last reading: ${lastLocal || new Date(lastTs*1000).toLocaleString()}`
+                    + ` (${age}s ago)` + (lastSrc ? ` - clock from ${lastSrc}` : '');
+    bar.classList.toggle('warn', age > 30 && age <= 120);
+    bar.classList.toggle('bad',  age > 120);
+  }, 1000);
 }
 
-// ---- 1. Load stored history first, so the chart is never empty on open ----
-async function loadHistory() {
-  const url = `${DATABASE_URL}/trucks/${TRUCK_ID}/history.json?auth=${DATABASE_SECRET}&orderBy="$key"&limitToLast=${HISTORY_POINTS}`;
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!data) return;
+/* ---- Apply a reading -------------------------------------------------- */
+function applyReading(d){
+  if (!d) return;
 
-  const entries = Object.values(data).sort((a, b) => a.timestamp - b.timestamp);
-  tempChart.data.labels = entries.map(e => fmtTime(e.timestamp));
-  tempChart.data.datasets[0].data = entries.map(e => e.sht20_temp_c);
-  tempChart.update();
+  const t = d.sht20_temp_c, h = d.sht20_humidity_pct;
+  const sensorOk = d.sensor_ok !== false && t != null;
 
-  const latest = entries[entries.length - 1];
-  if (latest) applyReading(latest);
+  el('temp').textContent = sensorOk ? Number(t).toFixed(2) : '--';
+  el('hum').textContent  = (d.sensor_ok !== false && h != null) ? Number(h).toFixed(1) : '--';
+
+  const asOf = d.timestamp ? `as of ${fmtTime(d.timestamp)}` : '';
+  el('tempAsOf').textContent = asOf;
+  el('humAsOf').textContent  = asOf;
+
+  // Unknown stays neutral. Only a real number turns the card green or red —
+  // the old version treated a missing reading as 0 °C and showed a false "OK".
+  const tc = el('tempCard');
+  tc.classList.remove('ok','alert','unknown');
+  tc.classList.add(!sensorOk ? 'unknown' : (t > tempMax ? 'alert' : 'ok'));
+  if (!sensorOk) showBanner('Temperature sensor is not responding on the device.');
+  else if (t > tempMax) showBanner(`Cold-chain breach: ${Number(t).toFixed(2)} °C exceeds the ${tempMax} °C limit.`);
+  else hideBanner();
+
+  const sh = d.shelf || {};
+  if (sh.used_pct != null){
+    const pct = Number(sh.used_pct);
+    el('shelfPct').textContent = pct.toFixed(1);
+    const left = Number(sh.left_h);
+    el('shelfLeft').textContent = isFinite(left)
+      ? (left >= 48 ? `about ${(left/24).toFixed(1)} days left at this temperature`
+                    : `about ${left.toFixed(1)} h left at this temperature`)
+      : '';
+    const sc = el('shelfCard');
+    sc.classList.remove('ok','alert','unknown');
+    sc.classList.add(pct >= 100 ? 'alert' : pct >= 75 ? 'unknown' : 'ok');
+  }
+  if (d.seq != null){
+    seqSeen.add(d.seq);
+    const lo = Math.min(...seqSeen), hi = Math.max(...seqSeen);
+    el('mSeq').textContent = `${lo} to ${hi}`;
+    el('mSeqGaps').textContent = String((hi - lo + 1) - seqSeen.size);
+  }
+
+  const g = d.gps || {};
+  el('lat').textContent   = g.lat != null ? Number(g.lat).toFixed(5) : '--';
+  el('lng').textContent   = g.lng != null ? Number(g.lng).toFixed(5) : '--';
+  el('speed').textContent = g.speed_kmph != null ? Number(g.speed_kmph).toFixed(1) : '--';
+  el('sats').textContent  = g.satellites ?? '--';
+  el('hdop').textContent  = g.hdop != null ? Number(g.hdop).toFixed(1) : '--';
+  el('gpsAsOf').textContent = g.fix ? 'GPS fix acquired' : 'waiting for GPS fix';
+  updateMap(g);
+
+  if (d.timestamp){ lastTs = d.timestamp; lastLocal = d.local_time || null; lastSrc = d.time_src || null; }
+  addPoint(d);
 }
 
-// ---- 2. Then stream live updates on top ----
-function streamLive() {
-  const url = `${DATABASE_URL}/trucks/${TRUCK_ID}.json?auth=${DATABASE_SECRET}`;
-  const es = new EventSource(url);
+/* ---- 1. Pull stored history so the chart is never empty --------------- */
+async function loadHistory(){
+  try{
+    const url = `${base}/history.json?orderBy=%22%24key%22&limitToLast=${HISTORY_POINTS}${AUTHQ}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data) return;
+    Object.values(data)
+      .filter(e => e && e.timestamp)
+      .sort((a,b) => a.timestamp - b.timestamp)
+      .forEach(addPoint);
+  }catch(err){
+    // The old page called .then(streamLive) with no catch, so one failed fetch
+    // left the whole dashboard permanently dead. Now we log and carry on.
+    console.error('History load failed:', err);
+    showBanner('Could not load stored history. Live updates will still be attempted.');
+  }
+}
 
-  es.addEventListener('put', (e) => {
+/* ---- 2. Stream only /current, not the whole node ---------------------- */
+/*  The old page opened a stream on /trucks/truck01, so every reconnect
+    re-downloaded the ENTIRE history. After a few days that is megabytes on
+    every page load. Streaming /current keeps it to a few hundred bytes.     */
+function streamCurrent(){
+  const es = new EventSource(`${base}/current.json${AUTHQ1}`);
+  es.addEventListener('put',   (e) => handleStream(e));
+  es.addEventListener('patch', (e) => handleStream(e));
+  es.onopen  = () => { connDot.classList.add('live');    connText.textContent = 'live'; };
+  es.onerror = () => { connDot.classList.remove('live'); connText.textContent = 'reconnecting…'; };
+}
+let lastReading = {};
+function handleStream(e){
+  try{
     const msg = JSON.parse(e.data);
-    if (msg.path === '/current' && msg.data) {
-      applyReading(msg.data);
-    } else if (msg.path.startsWith('/history/') && msg.data) {
-      const t = fmtTime(msg.data.timestamp);
-      tempChart.data.labels.push(t);
-      tempChart.data.datasets[0].data.push(msg.data.sht20_temp_c);
-      if (tempChart.data.labels.length > HISTORY_POINTS) {
-        tempChart.data.labels.shift();
-        tempChart.data.datasets[0].data.shift();
-      }
-      tempChart.update();
+    if (!msg || msg.data == null) return;
+    if (msg.path === '/' && typeof msg.data === 'object'){
+      lastReading = msg.data;                       // whole node replaced
+    } else if (msg.path && msg.path !== '/'){
+      // a single field changed: merge it into what we already have
+      const key = msg.path.replace(/^\//,'');
+      lastReading = { ...lastReading, [key]: msg.data };
+    } else {
+      Object.assign(lastReading, msg.data);         // patch on the root
     }
-  });
-
-  es.onopen = () => {
-    connDot.classList.add('live');
-    connText.textContent = 'live';
-  };
-  es.onerror = () => {
-    connDot.classList.remove('live');
-    connText.textContent = 'reconnecting…';
-  };
+    applyReading(lastReading);
+  }catch(err){ console.error('Stream parse error:', err); }
 }
 
-loadHistory().then(streamLive);
-</script>
+/* ---- 3. Device health ------------------------------------------------- */
+function streamMeta(){
+  const es = new EventSource(`${base}/meta.json${AUTHQ1}`);
+  const apply = (e) => {
+    try{
+      const msg = JSON.parse(e.data);
+      const m = msg && msg.data;
+      if (!m || typeof m !== 'object') return;
+      if (m.temp_max != null) tempMax = m.temp_max;
+      if (m.sl_ref_h != null) slRefH = m.sl_ref_h;
+      el('mLink').textContent = m.link ?? 'wifi';
+      el('mRtc').textContent = m.rtc_ok === true ? 'DS3231 OK'
+                             : m.rtc_ok === false ? 'not fitted / not set' : '--';
+      el('mLog').textContent = m.log_bytes != null ? fmtBytes(m.log_bytes) : '--';
+      el('mLocal').textContent = m.local_time ?? '--';
+      if (m.log_full) showBanner('The microSD card is full or nearly full - copy the log off and fit a fresh card.');
+      el('mShelfModel').textContent = (m.sl_ref_h != null)
+        ? `${m.sl_ref_h} h at ${m.sl_ref_t} C, Q10 ${m.sl_q10}` : '--';
+      el('mFw').textContent      = m.fw ?? '--';
+      el('mTime').textContent    = m.time_src ?? '--';
+      el('mSsid').textContent    = m.wifi_ssid ?? '--';
+      el('mRssi').textContent    = m.wifi_rssi ?? '--';
+      el('mSd').textContent      = m.sd_ready ? 'OK' : 'not detected';
+      el('mSensor').textContent  = m.sensor_ok ? 'OK' : 'fault';
+      el('mBacklog').textContent = fmtBytes(m.backlog_bytes);
+      el('mUptime').textContent  = fmtDur(m.uptime_s);
+      el('mCount').textContent   = m.published ?? '--';
+    }catch(err){ console.error(err); }
+  };
+  es.addEventListener('put', apply);
+  es.addEventListener('patch', apply);
+}
 
+/* ---- Boot ------------------------------------------------------------- */
+startStaleClock();
+loadHistory().finally(() => { streamCurrent(); streamMeta(); });
+// Re-pull history periodically so dead-zone readings appear once backfilled.
+setInterval(loadHistory, HISTORY_REFRESH);
+</script>
 </body>
 </html>
