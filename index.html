@@ -62,6 +62,38 @@
   .health b{ color:#e2e8f0; font-weight:500; }
   footer{ text-align:center; color:var(--ink-dim); font-family:'JetBrains Mono',monospace;
           font-size:.72rem; padding:20px; }
+
+  /* ---- Tabs + daily history ---- */
+  .tabs{ display:flex; gap:6px; padding:0 28px; border-bottom:1px solid var(--line); }
+  .tab{ background:none; border:0; border-bottom:2px solid transparent; color:var(--ink-dim);
+        font:600 .85rem 'Space Grotesk',sans-serif; padding:12px 14px; cursor:pointer; }
+  .tab[aria-selected="true"]{ color:var(--cyan); border-bottom-color:var(--cyan); }
+  .view[hidden]{ display:none; }
+  .daybar{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:18px; }
+  .chip, .btn{ background:var(--panel); border:1px solid var(--line); color:var(--ink); border-radius:999px;
+               font:500 .75rem 'JetBrains Mono',monospace; padding:7px 12px; cursor:pointer; }
+  .chip[aria-pressed="true"]{ background:rgba(34,211,238,.15); border-color:var(--cyan); color:var(--cyan); }
+  .chip.breach{ border-color:var(--red); }
+  .btn{ border-radius:8px; }
+  .daybar input{ background:var(--panel); border:1px solid var(--line); color:var(--ink); border-radius:8px;
+                 font:500 .75rem 'JetBrains Mono',monospace; padding:6px 8px; color-scheme:dark; }
+  .spacer{ flex:1; }
+  .card .value.sm{ font-size:1.4rem; }
+  .verdict{ padding:12px 16px; border-radius:10px; margin-bottom:16px; font-weight:600; }
+  .verdict.ok{ background:rgba(52,211,153,.12); border:1px solid var(--green); color:#a7f3d0; }
+  .verdict.alert{ background:rgba(239,68,68,.12); border:1px solid var(--red); color:#fecaca; }
+  .verdict.none{ background:var(--panel); border:1px solid var(--line); color:var(--ink-dim); }
+  .tablewrap{ overflow-x:auto; }
+  table{ width:100%; border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:.75rem; }
+  th, td{ padding:7px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child{ text-align:left; }
+  th{ color:var(--ink-dim); font-weight:500; }
+  tr.over td{ color:#fecaca; background:rgba(239,68,68,.08); }
+  @media (max-width:600px){ header, .tabs, .staleness{ padding-left:16px; padding-right:16px; } main{ padding:20px 16px 50px; } }
+  @media print{
+    body{ background:#fff; color:#000; } .tabs, .daybar, #liveView, .staleness, .banner, footer{ display:none !important; }
+    .panel, .card{ background:#fff; border-color:#999; } .card .value, .panel h2{ color:#000; }
+  }
 </style>
 </head>
 <body>
@@ -74,10 +106,45 @@
   <div class="conn"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></div>
 </header>
 
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" id="tabLive" aria-selected="true">Live</button>
+  <button class="tab" role="tab" id="tabHist" aria-selected="false">Daily history</button>
+</nav>
 <div class="staleness mono" id="stalenessBar">Last reading: —</div>
 <div class="banner" id="banner"></div>
 
-<main>
+<main class="view" id="histView" hidden>
+  <div class="daybar">
+    <span class="mono" style="font-size:.75rem;color:var(--ink-dim)">Day (Philippine time):</span>
+    <span id="dayChips" style="display:contents"></span>
+    <input type="date" id="dayPick" aria-label="Pick a day">
+    <span class="spacer"></span>
+    <button class="btn" id="csvBtn">Download CSV</button>
+    <button class="btn" id="printBtn">Print report</button>
+  </div>
+  <div class="verdict none" id="dayVerdict">Pick a day to see its readings.</div>
+  <div class="grid">
+    <div class="card"><div class="label">Readings</div><div class="value sm" id="dCount">--</div><div class="asof" id="dSpan"></div></div>
+    <div class="card"><div class="label">Temperature min / avg / max</div><div class="value sm" id="dTemp">--</div><div class="asof">°C</div></div>
+    <div class="card"><div class="label">Time above limit</div><div class="value sm" id="dOver">--</div><div class="asof" id="dLimit"></div></div>
+    <div class="card"><div class="label">Humidity min / max</div><div class="value sm" id="dHum">--</div><div class="asof">%</div></div>
+    <div class="card"><div class="label">Recovered from SD</div><div class="value sm" id="dSd">--</div><div class="asof">readings uploaded after a dead zone</div></div>
+    <div class="card"><div class="label">Longest gap</div><div class="value sm" id="dGap">--</div><div class="asof">between two readings</div></div>
+  </div>
+  <div class="panel" style="margin-bottom:16px">
+    <h2>Temperature over the day <span class="mono" style="font-weight:400;color:var(--ink-dim);font-size:.7rem;">(5-minute averages · dashed = limit)</span></h2>
+    <canvas id="dayChart"></canvas>
+  </div>
+  <div class="panel">
+    <h2>Hour by hour</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Hour</th><th>Readings</th><th>Min °C</th><th>Avg °C</th><th>Max °C</th><th>Over limit</th><th>Avg RH %</th></tr></thead>
+      <tbody id="hourRows"></tbody>
+    </table></div>
+  </div>
+</main>
+
+<main class="view" id="liveView">
   <div class="grid">
     <div class="card unknown" id="tempCard">
       <div class="label">SHT20 · Temperature</div>
@@ -136,6 +203,7 @@
     <div>Real-time clock: <b id="mRtc">--</b></div>
     <div>Evidence log on card: <b id="mLog">--</b></div>
     <div>Device clock now: <b id="mLocal">--</b></div>
+    <div>Buzzer alarm: <b id="mAlarm">--</b></div>
   </div>
   <div class="mono" style="margin-top:14px;font-size:.72rem;color:var(--ink-dim);line-height:1.5">
     Every record carries a tamper-evident fingerprint. This page only checks that the
@@ -400,6 +468,9 @@ function streamMeta(){
                              : m.rtc_ok === false ? 'not fitted / not set' : '--';
       el('mLog').textContent = m.log_bytes != null ? fmtBytes(m.log_bytes) : '--';
       el('mLocal').textContent = m.local_time ?? '--';
+      el('mAlarm').textContent = m.alarm == null ? '--'
+        : m.alarm === 0 ? 'quiet'
+        : (m.alarm === 2 ? 'TEMPERATURE' : 'warning') + (m.alarm_muted ? ' (muted)' : ' - sounding');
       if (m.log_full) showBanner('The microSD card is full or nearly full - copy the log off and fit a fresh card.');
       el('mShelfModel').textContent = (m.sl_ref_h != null)
         ? `${m.sl_ref_h} h at ${m.sl_ref_t} C, Q10 ${m.sl_q10}` : '--';
@@ -417,6 +488,152 @@ function streamMeta(){
   es.addEventListener('put', apply);
   es.addEventListener('patch', apply);
 }
+
+/* ---- 4. Daily history ------------------------------------------------- */
+/*  Deliveries take days, so the customer reviews one day at a time. Days are
+    Philippine time (UTC+8) to match the device's local_time, whatever the
+    viewer's own timezone. History keys start with the 10-digit epoch, so a
+    key-range query pulls exactly one day.                                   */
+const PH_OFFSET = 8 * 3600;
+const dayStart = (iso) => Date.UTC(+iso.slice(0,4), +iso.slice(5,7) - 1, +iso.slice(8,10)) / 1000 - PH_OFFSET;
+const isoDay   = (ts) => new Date((ts + PH_OFFSET) * 1000).toISOString().slice(0,10);
+const phClock  = (ts) => new Date((ts + PH_OFFSET) * 1000).toISOString().slice(11,16);
+let dayRows = [], dayIso = null, dayChart = null;
+
+async function fbGet(query){
+  const res = await fetch(`${base}/history.json?orderBy=${encodeURIComponent('"$key"')}&${query}${AUTHQ}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return Object.values(await res.json() || {}).filter(e => e && e.timestamp);
+}
+
+async function loadDays(){
+  try{
+    const [first] = await fbGet('limitToFirst=1'), [last] = await fbGet('limitToLast=1');
+    const chips = el('dayChips'); chips.textContent = '';
+    if (!first){ el('dayVerdict').textContent = 'No readings stored yet.'; return; }
+    const days = [];
+    for (let s = dayStart(isoDay(first.timestamp)); s <= last.timestamp; s += 86400) days.push(isoDay(s));
+    el('dayPick').min = days[0]; el('dayPick').max = days[days.length - 1];
+    // chips = days in the last month that hold readings (one tiny probe each); the picker reaches the rest
+    const recent = days.slice(-31);
+    const has = await Promise.all(recent.map(iso => fbGet(`startAt=${encodeURIComponent(`"${dayStart(iso)}_"`)}&endAt=${encodeURIComponent(`"${dayStart(iso) + 86399}~"`)}&limitToFirst=1`)
+      .then(r => r.length > 0, () => true)));
+    recent.filter((_, i) => has[i]).forEach(iso => {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.dataset.day = iso;
+      b.textContent = new Date(dayStart(iso) * 1000 + 12 * 3600e3).toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric', timeZone:'Asia/Manila' });
+      b.onclick = () => loadDay(iso);
+      chips.appendChild(b);
+    });
+    loadDay(dayIso || days[days.length - 1]);
+  }catch(err){ console.error(err); el('dayVerdict').textContent = 'Could not load the list of days.'; }
+}
+
+async function loadDay(iso){
+  dayIso = iso; el('dayPick').value = iso;
+  document.querySelectorAll('#dayChips .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.day === iso));
+  const v = el('dayVerdict'); v.className = 'verdict none'; v.textContent = `Loading ${iso}…`;
+  try{
+    const s = dayStart(iso);
+    dayRows = (await fbGet(`startAt=${encodeURIComponent(`"${s}_"`)}&endAt=${encodeURIComponent(`"${s + 86399}~"`)}`))
+      .sort((a,b) => a.timestamp - b.timestamp);
+    if (dayIso === iso) renderDay();
+  }catch(err){ console.error(err); v.textContent = `Could not load ${iso}.`; }
+}
+
+function summarize(rows){
+  const temps = rows.map(r => r.sht20_temp_c).filter(t => t != null);
+  const hums  = rows.map(r => r.sht20_humidity_pct).filter(h => h != null);
+  let overS = 0, gap = 0;
+  rows.forEach((r, i) => {
+    const dt = i ? r.timestamp - rows[i-1].timestamp : 0;
+    gap = Math.max(gap, dt);
+    // a reading stands for the time until the next one, capped so a dead zone is not counted as breach time
+    const span = Math.min(i < rows.length - 1 ? rows[i+1].timestamp - r.timestamp : 10, 60);
+    if (r.sht20_temp_c != null && r.sht20_temp_c > tempMax) overS += span;
+  });
+  return { temps, hums, overS, gap,
+    min: temps.length ? Math.min(...temps) : null, max: temps.length ? Math.max(...temps) : null,
+    avg: temps.length ? temps.reduce((a,b) => a+b, 0) / temps.length : null,
+    hAvg: hums.length ? hums.reduce((a,b) => a+b, 0) / hums.length : null };
+}
+const f1 = (x) => x == null ? '--' : x.toFixed(1);
+
+function renderDay(){
+  const rows = dayRows, S = summarize(rows), v = el('dayVerdict');
+  if (!rows.length){ v.className = 'verdict none'; v.textContent = `No readings on ${dayIso}.`; }
+  else if (S.overS > 0){ v.className = 'verdict alert';
+    v.textContent = `${dayIso}: temperature went above ${tempMax} °C for about ${fmtDur(S.overS)} (peak ${f1(S.max)} °C).`; }
+  else { v.className = 'verdict ok'; v.textContent = `${dayIso}: stayed within the ${tempMax} °C limit all day.`; }
+  document.querySelectorAll('#dayChips .chip').forEach(c => c.classList.toggle('breach', c.dataset.day === dayIso && S.overS > 0));
+
+  el('dCount').textContent = rows.length;
+  el('dSpan').textContent  = rows.length ? `${phClock(rows[0].timestamp)} to ${phClock(rows[rows.length-1].timestamp)}` : '';
+  el('dTemp').textContent  = `${f1(S.min)} / ${f1(S.avg)} / ${f1(S.max)}`;
+  el('dOver').textContent  = rows.length ? fmtDur(S.overS) : '--';
+  el('dLimit').textContent = `limit ${tempMax} °C`;
+  el('dHum').textContent   = S.hums.length ? `${f1(Math.min(...S.hums))} / ${f1(Math.max(...S.hums))}` : '--';
+  el('dSd').textContent    = rows.filter(r => r.buffered).length;
+  el('dGap').textContent   = rows.length > 1 ? fmtDur(S.gap) : '--';
+
+  // hour table
+  const tb = el('hourRows'); tb.textContent = '';
+  for (let h = 0; h < 24; h++){
+    const hr = rows.filter(r => +phClock(r.timestamp).slice(0,2) === h);
+    if (!hr.length) continue;
+    const H = summarize(hr), tr = document.createElement('tr');
+    if (H.overS > 0) tr.className = 'over';
+    [`${String(h).padStart(2,'0')}:00`, hr.length, f1(H.min), f1(H.avg), f1(H.max),
+     H.overS ? fmtDur(H.overS) : '–', f1(H.hAvg)].forEach(x => {
+      const td = document.createElement('td'); td.textContent = x; tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  }
+  if (!tb.children.length) tb.innerHTML = '<tr><td colspan="7">No readings</td></tr>';
+
+  // 5-minute averages keep the chart light (a full day is ~8,600 readings)
+  const buckets = new Map();
+  rows.forEach(r => { if (r.sht20_temp_c == null) return;
+    const k = Math.floor(r.timestamp / 300) * 300, b = buckets.get(k) || [0,0];
+    b[0] += r.sht20_temp_c; b[1]++; buckets.set(k, b); });
+  const keys = [...buckets.keys()].sort((a,b) => a-b);
+  const data = { labels: keys.map(phClock), datasets:[
+    { label:'Temp (°C)', data: keys.map(k => buckets.get(k)[0] / buckets.get(k)[1]), borderColor:'#fbbf24',
+      backgroundColor:'transparent', tension:.25, pointRadius:0 },
+    { label:'Limit', data: keys.map(() => tempMax), borderColor:'#ef4444', borderDash:[6,4], pointRadius:0, borderWidth:1 } ]};
+  if (dayChart){ dayChart.data = data; dayChart.update(); }
+  else dayChart = new Chart(el('dayChart').getContext('2d'), { type:'line', data, options:{
+    responsive:true, animation:false,
+    scales:{ x:{ ticks:{ color:'#7c8aa5', maxTicksLimit:8 }, grid:{ color:'#22314d' } },
+             y:{ ticks:{ color:'#7c8aa5' }, grid:{ color:'#22314d' } } },
+    plugins:{ legend:{ labels:{ color:'#cbd5e1', font:{ family:'JetBrains Mono', size:10 } } } } } });
+}
+
+el('dayPick').onchange = (e) => e.target.value && loadDay(e.target.value);
+el('printBtn').onclick = () => window.print();
+el('csvBtn').onclick = () => {
+  if (!dayRows.length) return;
+  const q = (x) => x == null ? '' : `"${String(x).replace(/"/g, '""')}"`;
+  const lines = ['local_time,temp_c,humidity_pct,lat,lng,speed_kmph,recorded_offline,seq']
+    .concat(dayRows.map(r => [r.local_time, r.sht20_temp_c, r.sht20_humidity_pct, r.gps?.lat, r.gps?.lng,
+                              r.gps?.speed_kmph, !!r.buffered, r.seq].map(q).join(',')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv' }));
+  a.download = `${TRUCK}_${dayIso}.csv`; a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* ---- Tabs ------------------------------------------------------------- */
+let daysLoaded = false;
+function showTab(hist){
+  el('tabLive').setAttribute('aria-selected', !hist); el('tabHist').setAttribute('aria-selected', hist);
+  el('liveView').hidden = hist; el('histView').hidden = !hist;
+  history.replaceState(null, '', hist ? '#history' : location.pathname + location.search);
+  if (hist && !daysLoaded){ daysLoaded = true; loadDays(); }
+  if (!hist) setTimeout(() => map.invalidateSize(), 0);   // Leaflet mis-sizes inside a hidden parent
+}
+el('tabLive').onclick = () => showTab(false);
+el('tabHist').onclick = () => showTab(true);
+if (location.hash === '#history') showTab(true);
 
 /* ---- Boot ------------------------------------------------------------- */
 startStaleClock();
