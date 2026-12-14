@@ -1,0 +1,23 @@
+# secrets
+dalaya/secrets.h
+.env
+# AI notes / graph
+graphify-out/
+CLAUDE.md
+context.md
+# reports, drafts, archives
+*.docx
+*.pdf
+*.zip
+HANDBOOK-v3-addendum.md
+original_table_screenshots/
+# backups / local data / models
+bcnkup/
+tester/*.json
+tester/verify_dalaya.py
+*.tflite
+*.db
+# duplicate of index.html (differs only by trailing newline)
+Dashboard.html
+__pycache__/
+.vscode/
